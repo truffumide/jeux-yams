@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Yams</title>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+:root{--bg:#f4f6fa;--fg:#14202e;--card:#fff;--line:#8aa2ba;--hi:#dcebff;--acc:#1f6feb;--ok:#1a9d55;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1722;--fg:#e8eef6;--card:#182333;--line:#4a617a;--hi:#1d3350;--acc:#4c9aff;--ok:#44d17f}}
+:root[data-theme="dark"]{--bg:#0f1722;--fg:#e8eef6;--card:#182333;--line:#4a617a;--hi:#1d3350;--acc:#4c9aff;--ok:#44d17f}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.4 system-ui,-apple-system,sans-serif}
+main{max-width:520px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:0 0 12px}
+.card{background:var(--card);border-radius:14px;padding:14px}
+input,button{font:inherit;border-radius:10px;border:1px solid var(--line);padding:10px 12px;background:var(--card);color:var(--fg)}
+button.p{background:var(--acc);color:#fff;border-color:var(--acc)}
+button:disabled{opacity:.5}
+.row{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}.row input{flex:1;min-width:0}
+#st{font-weight:600;padding:10px 12px;border-radius:10px;background:var(--card);margin-bottom:12px;min-height:44px}
+#dice{display:flex;gap:8px;margin-bottom:4px}
+.die{flex:1;aspect-ratio:1;font-size:34px;font-weight:700;padding:0;border-radius:12px;border:2px solid var(--line)}
+.die:disabled{opacity:1}
+.die.held{border-color:var(--acc);background:var(--hi);transform:translateY(-6px)}
+.tw{overflow-x:auto;margin-top:12px}
+table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:14px}
+th,td{border:1px solid var(--line);padding:4px 2px;text-align:center;height:34px}
+th:first-child,td:first-child{width:92px;text-align:left;padding-left:6px}
+th{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:70px}
+th.off{opacity:.45}
+td.cur,th.cur{background:var(--hi)}
+td.tot{font-weight:700}
+td .pot{width:100%;height:100%;padding:2px;border:1px dashed var(--acc);border-radius:6px;font-size:14px;color:var(--acc);background:transparent}
+td .pot.sel{background:var(--acc);color:#fff}
+#plist div{padding:6px 0;border-bottom:1px solid var(--line)}
+#plist .off{opacity:.45}
+</style></head><body><main>
+<h1>🎲 Yams</h1>
+<div id="lobby" class="card">
+  <div>Chaque joueur saisit son prénom et le même code de partie (jusqu’à 5 joueurs). Le premier arrivé est l’hôte.</div>
+  <div class="row"><input id="name" maxlength="12" placeholder="Ton prénom" aria-label="Prénom"></div>
+  <div class="row"><input id="code" maxlength="12" autocapitalize="none" aria-label="Code de partie"><button class="p" id="join">Rejoindre</button></div>
+  <div id="err" style="margin-top:8px"></div>
+</div>
+<div id="game" hidden>
+  <div id="st"></div>
+  <div id="wait" class="card" hidden><div id="plist"></div><div class="row" id="wact"></div></div>
+  <div id="play" hidden>
+    <div id="dice"></div>
+    <div class="row" id="act"></div>
+    <div class="tw"><table id="tb"></table></div>
+  </div>
+</div>
+</main>
+<script>
+// ---------- Règles du Yams ----------
+const CATS=[["1","1"],["2","2"],["3","3"],["4","4"],["5","5"],["6","6"],
+  ["brelan","Brelan"],["carre","Carré"],["full","Full"],["petite","Petite suite"],["grande","Grande suite"],["yams","Yams"],["chance","Chance"]];
+const $=i=>document.getElementById(i);
+$("code").value=Math.random().toString(36).slice(2,6);
+
+// Points qu’obtiendraient les dés "d" dans la catégorie "cat"
+function calc(d,cat){
+  const cnt=[0,0,0,0,0,0,0];            // cnt[v] = nombre de dés qui montrent v
+  d.forEach(v=>{cnt[v]++});
+  const sum=d.reduce((a,b)=>a+b,0);
+  const has=n=>cnt.some(x=>x>=n);
+  const run=(a,n)=>{for(let k=a;k<a+n;k++)if(!cnt[k])return false;return true};
+  if(/^[1-6]$/.test(cat))return cnt[+cat]*(+cat);
+  switch(cat){
+    case "brelan":return has(3)?sum:0;
+    case "carre":return has(4)?sum:0;
+    case "full":return cnt.includes(3)&&cnt.includes(2)?25:0;
+    case "petite":return run(1,4)||run(2,4)||run(3,4)?30:0;
+    case "grande":return run(1,5)||run(2,5)?40:0;
+    case "yams":return has(5)?50:0;
+    case "chance":return sum;
+  }
+  return 0;
+}
+function totals(p){
+  let up=0,rest=0;
+  for(const [k] of CATS){
+    const v=p.scores[k];
+    if(v===undefined)continue;
+    if(/^[1-6]$/.test(k))up+=v;else rest+=v;
+  }
+  const bonus=up>=63?35:0;          // bonus de 35 points si le haut du tableau atteint 63
+  return {up,bonus,total:up+bonus+rest};
+}
+
+// ---------- État du jeu (l’hôte le tient, les autres le reçoivent) ----------
+let S=null,myName="",pick=null;
+function newState(){
+  return {phase:"lobby",players:[{name:myName,scores:{}}],cur:0,dice:[0,0,0,0,0],held:[false,false,false,false,false],rolls:0,on:[true]};
+}
+function resetTurn(){S.dice=[0,0,0,0,0];S.held=[false,false,false,false,false];S.rolls=0}
+
+// Actions des joueurs, exécutées uniquement par l’hôte
+function hostAct(name,a){
+  if(S.phase==="lobby"){
+    if(a.t==="start"&&name===myName&&S.players.length>=2){S.phase="play";S.cur=0;resetTurn();broadcast()}
+    return;
+  }
+  if(S.phase==="over"){
+    if(a.t==="again"&&name===myName){S.players.forEach(p=>{p.scores={}});S.phase="play";S.cur=0;resetTurn();broadcast()}
+    return;
+  }
+  const pi=S.players.findIndex(p=>p.name===name);
+  if(pi!==S.cur)return;                                  // ce n’est pas son tour
+  if(a.t==="roll"&&S.rolls<3){
+    for(let i=0;i<5;i++)if(S.rolls===0||!S.held[i])S.dice[i]=1+Math.floor(Math.random()*6);
+    S.rolls++;
+  }else if(a.t==="hold"&&S.rolls>=1&&S.rolls<3&&a.i>=0&&a.i<5){
+    S.held[a.i]=!S.held[a.i];
+  }else if(a.t==="score"&&S.rolls>=1&&CATS.some(c=>c[0]===a.cat)&&S.players[pi].scores[a.cat]===undefined){
+    S.players[pi].scores[a.cat]=calc(S.dice,a.cat);
+    if(S.players.every(p=>Object.keys(p.scores).length===CATS.length))S.phase="over";
+    else S.cur=(S.cur+1)%S.players.length;
+    resetTurn();
+  }else return;
+  broadcast();
+}
+function doAct(a){if(host)hostAct(myName,a);else send({k:"act",a})}
+
+// ---------- Affichage ----------
+function el(tag,cls,txt){const e=document.createElement(tag);if(cls)e.className=cls;if(txt!==undefined)e.textContent=txt;return e}
+function statusText(mi,myTurn){
+  if(lost)return "Connexion perdue, reconnexion…";
+  if(S.phase==="lobby")return host?"Salle d’attente : les autres joueurs saisissent le même code.":"Salle d’attente : l’hôte lancera la partie.";
+  if(S.phase==="over"){
+    const t=S.players.map(p=>totals(p).total),mx=Math.max(...t);
+    return "🏆 "+S.players.filter((p,i)=>t[i]===mx).map(p=>p.name).join(" et ")+" : "+mx+" points";
+  }
+  return myTurn?"À toi de jouer — lancer "+S.rolls+"/3":"Au tour de "+S.players[S.cur].name;
+}
+function render(){
+  if(!S)return;
+  const lob=S.phase==="lobby";
+  const mi=S.players.findIndex(p=>p.name===myName);
+  const myTurn=S.phase==="play"&&S.cur===mi&&!lost;
+  if(!myTurn||S.rolls===0)pick=null;
+  $("wait").hidden=!lob;$("play").hidden=lob;
+  $("st").textContent=statusText(mi,myTurn);
+  if(lob){
+    const pl=$("plist");pl.innerHTML="";
+    S.players.forEach((p,i)=>pl.appendChild(el("div",S.on[i]?"":"off",(i===0?"👑 ":"")+p.name+(p.name===myName?" (toi)":""))));
+    const w=$("wact");w.innerHTML="";
+    if(host){
+      const b=el("button","p","Lancer la partie ("+S.players.length+" joueur"+(S.players.length>1?"s":"")+")");
+      b.disabled=S.players.length<2;b.onclick=()=>doAct({t:"start"});w.appendChild(b);
+    }
+    return;
+  }
+  // dés
+  const dc=$("dice");dc.innerHTML="";
+  S.dice.forEach((v,i)=>{
+    const b=el("button","die"+(S.held[i]?" held":""),v||"·");
+    b.disabled=!(myTurn&&S.rolls>=1&&S.rolls<3);
+    b.onclick=()=>doAct({t:"hold",i});
+    dc.appendChild(b);
+  });
+  // boutons
+  const a=$("act");a.innerHTML="";
+  if(myTurn){
+    const left=3-S.rolls;
+    const r=el("button","","Lancer les dés ("+left+" restant"+(left>1?"s":"")+")");
+    r.disabled=left<=0;r.onclick=()=>doAct({t:"roll"});a.appendChild(r);
+    if(pick){
+      const lab=CATS.find(c=>c[0]===pick)[1];
+      const n=el("button","p","Noter "+calc(S.dice,pick)+" en "+lab);
+      n.onclick=()=>{const cat=pick;pick=null;doAct({t:"score",cat})};a.appendChild(n);
+    }
+  }
+  if(S.phase==="over"&&host){const b=el("button","p","Rejouer");b.onclick=()=>doAct({t:"again"});a.appendChild(b)}
+  // tableau des scores
+  const tb=$("tb");tb.innerHTML="";
+  const head=el("tr");head.appendChild(el("th","","Haut"));
+  S.players.forEach((p,i)=>head.appendChild(el("th",(i===S.cur&&S.phase==="play"?"cur ":"")+(S.on[i]?"":"off"),p.name)));
+  tb.appendChild(head);
+  const row=(label,fn,cls)=>{
+    const tr=el("tr");tr.appendChild(el("td","",label));
+    S.players.forEach((p,i)=>{
+      const td=el("td",(i===S.cur&&S.phase==="play"?"cur ":"")+(cls||""));
+      fn(td,p,i);tr.appendChild(td);
+    });
+    tb.appendChild(tr);
+  };
+  CATS.forEach(([k,label],n)=>{
+    if(n===6){
+      // après les six lignes du haut : le bonus, puis l’intitulé du bas du tableau
+      row("Bonus (≥63)",(td,p)=>{const t=totals(p);td.textContent=t.bonus?"+35":t.up+"/63"});
+      const sep=el("tr");sep.appendChild(el("th","","Bas"));
+      S.players.forEach(()=>sep.appendChild(el("th")));tb.appendChild(sep);
+    }
+    row(label,(td,p,i)=>{
+      const v=p.scores[k];
+      if(v!==undefined)td.textContent=v;
+      else if(myTurn&&i===mi&&S.rolls>=1){
+        const b=el("button","pot"+(pick===k?" sel":""),calc(S.dice,k));
+        b.onclick=()=>{pick=k;render()};td.appendChild(b);
+      }
+    });
+  });
+  row("Total",(td,p)=>{td.textContent=totals(p).total},"tot");
+}
+
+// ---------- Connexion : l’hôte relie tous les autres joueurs ----------
+let conn=null,me=null,hostId="",host=false,lost=false,started=false,wl=null;
+const conns={};                       // hôte : prénom -> connexion de ce joueur
+function send(d){if(conn&&conn.open)conn.send(d)}
+function broadcast(){
+  S.on=S.players.map(p=>p.name===myName||!!(conns[p.name]&&conns[p.name].open));
+  for(const n in conns)if(conns[n].open)conns[n].send({k:"state",s:S});
+  render();
+}
+function showGame(){if(!started){started=true;$("lobby").hidden=true;$("game").hidden=false}}
+
+// Hôte : message reçu d’un joueur
+function hostData(c,d){
+  if(!d)return;
+  if(d.k==="hello"){
+    const name=String(d.name||"").trim().slice(0,12);
+    if(!name||name===myName){c.send({k:"err",msg:"Prénom manquant ou déjà pris"});return}
+    const known=S.players.some(p=>p.name===name);
+    if(!known){
+      if(S.phase!=="lobby"){c.send({k:"err",msg:"La partie a déjà commencé"});return}
+      if(S.players.length>=5){c.send({k:"err",msg:"Partie pleine (5 joueurs)"});return}
+      S.players.push({name,scores:{}});
+    }
+    c.__name=name;conns[name]=c;      // un joueur qui revient reprend sa place
+    broadcast();
+  }
+  if(d.k==="act"&&c.__name)hostAct(c.__name,d.a);
+}
+// Joueur : connexion vers l’hôte
+function connectGuest(){
+  const c=me.connect(hostId);
+  conn=c;
+  c.on("open",()=>{if(c===conn)c.send({k:"hello",name:myName})});
+  c.on("data",d=>{
+    if(c!==conn||!d)return;
+    if(d.k==="state"){lost=false;S=d.s;showGame();render()}
+    if(d.k==="err"&&!S)$("err").textContent=d.msg;
+  });
+  c.on("close",()=>{
+    if(c!==conn||!S)return;
+    lost=true;render();
+    setTimeout(retry,1500);
+  });
+}
+function retry(){
+  if(host||!lost||(conn&&conn.open))return;
+  if(me.disconnected&&!me.destroyed)me.reconnect();
+  connectGuest();
+  setTimeout(retry,4000);
+}
+async function keepAwake(){try{if(navigator.wakeLock)wl=await navigator.wakeLock.request("screen")}catch(e){}}
+document.addEventListener("visibilitychange",()=>{
+  if(document.visibilityState!=="visible"||!started)return;
+  keepAwake();
+  if(me&&me.disconnected&&!me.destroyed)me.reconnect();
+  if(lost)retry();
+});
+function start(code,name){
+  myName=name;
+  hostId="yams-"+code.toLowerCase().replace(/[^a-z0-9]/g,"");
+  const err=$("err");
+  err.textContent="Connexion…";
+  const p=new Peer(hostId);
+  p.on("open",()=>{host=true;me=p;S=newState();showGame();broadcast()});
+  p.on("connection",c=>{
+    c.on("data",d=>hostData(c,d));
+    c.on("close",()=>{for(const n in conns)if(conns[n]===c){delete conns[n];broadcast()}});
+  });
+  p.on("disconnected",()=>{if(!p.destroyed)p.reconnect()});
+  p.on("error",e=>{
+    if(e.type==="unavailable-id"){
+      const g=new Peer();me=g;
+      g.on("open",()=>{host=false;connectGuest()});
+      g.on("disconnected",()=>{if(!g.destroyed)g.reconnect()});
+      g.on("error",x=>{if(!S)err.textContent="Erreur : "+x.type});
+    }else if(!S)err.textContent="Erreur : "+e.type;
+  });
+}
+$("join").onclick=()=>{
+  const c=$("code").value.trim(),n=$("name").value.trim();
+  if(!n){$("err").textContent="Saisis ton prénom.";return}
+  if(c){keepAwake();start(c,n)}
+};
+</script></body></html>
