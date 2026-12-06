@@ -377,7 +377,7 @@
                 if (n === 6) {
                     // après les six lignes du haut : le bonus, puis l’intitulé du bas du tableau
                     row("Bonus (≥63)", (td, p) => {const t = totals(p); td.textContent = t.bonus ? "+35" : t.up + "/63"});
-                    const sep = el("tr"); sep.appendChild(el("th", "", "Bas"));
+                    const sep = el("tr"); sep.appendChild(el("th", "", "Total haut"));
                     S.players.forEach(() => sep.appendChild(el("th"))); tb.appendChild(sep);
                 }
                 row(label, (td, p, i) => {
