@@ -223,6 +223,8 @@
             <div class="row"><input id="name" maxlength="12" placeholder="Ton prénom" aria-label="Prénom"></div>
             <div class="row"><input id="code" maxlength="12" autocapitalize="none" aria-label="Code de partie"><button
                     class="p" id="join">Rejoindre</button></div>
+            <div class="row"><input id="tel" type="tel" placeholder="N° du destinataire (facultatif)"
+                    aria-label="Numéro"><button id="sms">Envoyer par SMS</button></div>
             <div id="err" style="margin-top:8px"></div>
         </div>
         <div id="game" hidden>
@@ -245,8 +247,7 @@
         const CATS = [["1", "1"], ["2", "2"], ["3", "3"], ["4", "4"], ["5", "5"], ["6", "6"],
         ["brelan", "Brelan"], ["carre", "Carré"], ["full", "Full"], ["petite", "Petite suite"], ["grande", "Grande suite"], ["yams", "Yams"], ["chance", "Chance"]];
         const $ = i => document.getElementById(i);
-        $("code").value = Math.random().toString(36).slice(2, 6);
-
+        $("code").value = new URLSearchParams(location.search).get("code") || Math.random().toString(36).slice(2, 6);
         // Points qu’obtiendraient les dés "d" dans la catégorie "cat"
         function calc(d, cat) {
             const cnt = [0, 0, 0, 0, 0, 0, 0];            // cnt[v] = nombre de dés qui montrent v
@@ -475,6 +476,12 @@
             const c = $("code").value.trim(), n = $("name").value.trim();
             if (!n) {$("err").textContent = "Saisis ton prénom."; return }
             if (c) {keepAwake(); start(c, n)}
+        };
+        $("sms").onclick = () => {
+            const code = $("code").value.trim();
+            const lien = location.origin + location.pathname + "?code=" + encodeURIComponent(code);
+            const texte = "On joue au Yam's ? Ouvre " + lien;
+            location.href = "sms:" + $("tel").value.trim() + "?&body=" + encodeURIComponent(texte);
         };
     </script>
 </body>
