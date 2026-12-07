@@ -402,8 +402,8 @@
         function addMsg(who, text) {
             const d = document.createElement("div");
             d.textContent = who + " : " + text;          // textContent : le message reste du simple texte
-            $("msgs").appendChild(d);
-            $("msgs").scrollTop = $("msgs").scrollHeight;
+            $("msgs").prepend(d);
+            $("msgs").scrollTop = 0;
         }
         // L’hôte renvoie un message à tous les joueurs, sauf à celui qui l’a écrit ("except")
         function relay(m, except) {for (const n in conns) if (conns[n] !== except && conns[n].open) conns[n].send(m)}
