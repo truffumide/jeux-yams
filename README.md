@@ -1,5 +1,5 @@
 # jeux-yams
 
-### C'est pour faire du jouage entre 2 gens :P 
+### C'est pour faire du jouage entre des gens jusqu'à 5 gens :P 
 
 
